@@ -236,14 +236,6 @@ button{
   border-color:var(--accent);
 }
 
-.footer{
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:8px;
-  font-size:11px;
-  color:var(--muted);
-}
 #notice{
   text-align:center;
   color:var(--muted);
@@ -298,11 +290,6 @@ button{
   </div>
 
   <p id="notice" hidden></p>
-
-  <div class="footer">
-    <span>Space: flip · 1-4: rate · &larr;/&rarr;: browse</span>
-    <span id="source-tag"></span>
-  </div>
 </main>
 
 <script>
@@ -646,13 +633,9 @@ async function init() {
         const parsed = parseCSV(await res.text());
         if (parsed.length) {
           cards = parsed;
-          $('source-tag').textContent = 'Source: flashcards.csv';
         }
       }
     } catch (e) {}
-  }
-  if (!$('source-tag').textContent) {
-    $('source-tag').textContent = `${cards.length} cards`;
   }
   render(0);
 }
