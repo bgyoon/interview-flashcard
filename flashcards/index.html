@@ -211,7 +211,7 @@ button{
 }
 #ratings{
   display:grid;
-  grid-template-columns:repeat(4,1fr);
+  grid-template-columns:repeat(5,1fr);
   gap:6px;
 }
 #ratings button{
@@ -248,6 +248,7 @@ button{
 <div id="scrim"></div>
 <aside id="sidebar" aria-label="Categories">
   <div class="tabs" role="tablist" aria-label="Categories">
+    <button role="tab" data-cat="ALL">ALL</button>
     <button role="tab" data-cat="Python">Python</button>
     <button role="tab" data-cat="PyTorch">PyTorch</button>
     <button role="tab" data-cat="ML Theory">ML Theory</button>
@@ -283,6 +284,7 @@ button{
     <button data-rate="hard">Hard<small>1 hr</small></button>
     <button data-rate="good">Good<small>1 day</small></button>
     <button data-rate="easy">Easy<small>2 days</small></button>
+    <button data-rate="never">Never ask<small>hide</small></button>
   </div>
 
   <p id="notice" hidden></p>
@@ -294,7 +296,7 @@ const EMBEDDED_CARDS = /*__CARDS_DATA_START__*/[{"id": "q001", "category": "Pyth
 const $ = id => document.getElementById(id);
 const STORAGE_KEY = 'unifiedInterviewFlashcards-v1';
 const UI_KEY = 'unifiedInterviewFlashcards-ui-v1';
-const CATEGORIES = ['Python', 'PyTorch', 'ML Theory', 'ML Engineering'];
+const CATEGORIES = ['ALL', 'Python', 'PyTorch', 'ML Theory', 'ML Engineering'];
 const MINUTES = { again: 1, hard: 60, good: 1440, easy: 2880 };
 
 let cards = EMBEDDED_CARDS;
@@ -343,7 +345,7 @@ function endOfTodayMs() {
 }
 
 function categoryCards() {
-  return cards.filter(c => c.category === activeCategory);
+  return cards.filter(c => !state[c.id]?.never && (activeCategory === 'ALL' || c.category === activeCategory));
 }
 
 function getBuckets() {
@@ -477,7 +479,9 @@ function rate(r) {
   if (!currentId || !revealed) return;
   const id = currentId;
 
-  state[id] = {
+  if (r === 'never') {
+    state[id] = { never: true, last: 'never', reviews: (state[id]?.reviews || 0) + 1, due: Infinity };
+  } else state[id] = {
     interval: MINUTES[r] / 1440,
     due: Date.now() + MINUTES[r] * 60000,
     last: r,
@@ -580,6 +584,7 @@ document.addEventListener('keydown', e => {
     else if (e.key === '2') rate('hard');
     else if (e.key === '3') rate('good');
     else if (e.key === '4') rate('easy');
+    else if (e.key === '5') rate('never');
   }
 });
 
