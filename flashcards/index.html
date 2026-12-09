@@ -47,28 +47,56 @@ main{
   gap:12px;
 }
 
-/* Category tabs */
-.tabs{
-  display:grid;
-  grid-template-columns:repeat(4,1fr);
+/* Sidebar */
+#sidebar{
+  position:fixed;
+  top:0;left:0;bottom:0;
+  width:220px;
+  max-width:80vw;
+  padding:max(14px,env(safe-area-inset-top)) 12px 16px;
+  background:var(--bg);
+  border-right:1px solid var(--line);
+  display:flex;
+  flex-direction:column;
   gap:6px;
+  transform:translateX(-100%);
+  transition:transform .2s;
+  z-index:10;
 }
+body.sb-open #sidebar{transform:none}
+#scrim{
+  position:fixed;inset:0;
+  background:rgba(0,0,0,.35);
+  z-index:9;
+}
+body:not(.sb-open) #scrim{display:none}
 .tabs button{
   min-height:42px;
-  padding:8px 6px;
-  font-size:13px;
+  padding:8px 12px;
+  text-align:left;
+  font-size:14px;
   font-weight:600;
   border-radius:10px;
   background:var(--panel);
   border:1px solid var(--line);
   color:var(--muted);
   cursor:pointer;
-  transition:border-color .15s,background .15s,color .15s;
 }
+.tabs{display:flex;flex-direction:column;gap:6px}
 .tabs button.active{
   background:var(--accent-bg);
   border-color:var(--accent);
   color:var(--accent);
+}
+#menu{
+  min-height:28px;
+  padding:2px 10px;
+  font-size:14px;
+  border-radius:8px;
+  background:var(--panel);
+  border:1px solid var(--line);
+  cursor:pointer;
+  flex-shrink:0;
 }
 
 /* Filter stats */
@@ -121,26 +149,6 @@ main{
   overflow:hidden;
   text-overflow:ellipsis;
   white-space:nowrap;
-}
-.meta-nav{
-  display:flex;
-  align-items:center;
-  gap:6px;
-  flex-shrink:0;
-}
-.nav-btn{
-  min-height:28px;
-  padding:2px 10px;
-  font-size:12px;
-  border-radius:8px;
-  background:var(--panel);
-  border:1px solid var(--line);
-  color:var(--fg);
-  cursor:pointer;
-}
-.nav-btn:disabled{
-  opacity:.4;
-  cursor:default;
 }
 
 /* Card area */
@@ -201,15 +209,6 @@ button{
   color:inherit;
   touch-action:manipulation;
 }
-#show{
-  width:100%;
-  min-height:56px;
-  font-weight:600;
-  background:var(--panel);
-  border:1px solid var(--line);
-  border-radius:10px;
-  cursor:pointer;
-}
 #ratings{
   display:grid;
   grid-template-columns:repeat(4,1fr);
@@ -232,7 +231,7 @@ button{
   font-size:12px;
   margin-top:2px;
 }
-#ratings button:hover,#show:hover,.nav-btn:hover,.tabs button:hover,.stat-btn:hover{
+#ratings button:hover,#menu:hover,.tabs button:hover,.stat-btn:hover{
   border-color:var(--accent);
 }
 
@@ -246,13 +245,16 @@ button{
 </style>
 </head>
 <body>
-<main>
+<div id="scrim"></div>
+<aside id="sidebar" aria-label="Categories">
   <div class="tabs" role="tablist" aria-label="Categories">
     <button role="tab" data-cat="Python">Python</button>
     <button role="tab" data-cat="PyTorch">PyTorch</button>
     <button role="tab" data-cat="ML Theory">ML Theory</button>
     <button role="tab" data-cat="ML Engineering">ML Engineering</button>
   </div>
+</aside>
+<main>
 
   <div class="stats" role="group" aria-label="Filter cards">
     <button class="stat-btn" data-filter="total"><b id="cnt-total">0</b>Total</button>
@@ -262,12 +264,8 @@ button{
   </div>
 
   <div class="meta">
+    <button id="menu" aria-label="Toggle categories">&#9776;</button>
     <span class="meta-topic" id="topic"></span>
-    <div class="meta-nav">
-      <button class="nav-btn" id="prev" title="Previous card (Left arrow)">Prev</button>
-      <span id="counter">0 / 0</span>
-      <button class="nav-btn" id="next" title="Next card (Right arrow)">Next</button>
-    </div>
   </div>
 
   <div id="card">
@@ -280,12 +278,10 @@ button{
     </div>
   </div>
 
-  <button id="show">Show answer</button>
-
   <div id="ratings" hidden>
     <button data-rate="again">Again<small>1 min</small></button>
-    <button data-rate="hard">Hard<small>15 min</small></button>
-    <button data-rate="good">Good<small>4 hr</small></button>
+    <button data-rate="hard">Hard<small>1 hr</small></button>
+    <button data-rate="good">Good<small>1 day</small></button>
     <button data-rate="easy">Easy<small>2 days</small></button>
   </div>
 
@@ -299,7 +295,7 @@ const $ = id => document.getElementById(id);
 const STORAGE_KEY = 'unifiedInterviewFlashcards-v1';
 const UI_KEY = 'unifiedInterviewFlashcards-ui-v1';
 const CATEGORIES = ['Python', 'PyTorch', 'ML Theory', 'ML Engineering'];
-const MINUTES = { again: 1, hard: 15, good: 240, easy: 2880 };
+const MINUTES = { again: 1, hard: 60, good: 1440, easy: 2880 };
 
 let cards = EMBEDDED_CARDS;
 let state = {};
@@ -381,28 +377,29 @@ function formatDue(ts) {
   return `Due in ${days} days`;
 }
 
-function pickCard(list, preferredIndex = null) {
+function randomCard(list, excludeId = null) {
+  const pool = list.length > 1 ? list.filter(c => c.id !== excludeId) : list;
+  const c = pool[Math.floor(Math.random() * pool.length)];
+  currentId = c.id;
+  currentIndex = list.indexOf(c);
+  return c;
+}
+
+function pickCard(list) {
   if (!list.length) {
     currentId = null;
     currentIndex = 0;
     return null;
-  }
-  if (preferredIndex !== null) {
-    currentIndex = ((preferredIndex % list.length) + list.length) % list.length;
-    currentId = list[currentIndex].id;
-    return list[currentIndex];
   }
   const idx = list.findIndex(c => c.id === currentId);
   if (idx !== -1) {
     currentIndex = idx;
     return list[idx];
   }
-  currentIndex = Math.min(currentIndex, list.length - 1);
-  currentId = list[currentIndex].id;
-  return list[currentIndex];
+  return randomCard(list);
 }
 
-function render(preferredIndex = null) {
+function render() {
   // Update tabs
   document.querySelectorAll('.tabs button').forEach(btn => {
     const isAct = btn.dataset.cat === activeCategory;
@@ -424,10 +421,7 @@ function render(preferredIndex = null) {
   });
 
   const list = buckets[activeFilter];
-  const card = pickCard(list, preferredIndex);
-
-  $('prev').disabled = list.length <= 1;
-  $('next').disabled = list.length <= 1;
+  const card = pickCard(list);
 
   if (!card) {
     const labels = {
@@ -437,16 +431,13 @@ function render(preferredIndex = null) {
       reviewed: 'No reviewed cards yet in this category.',
     };
     $('topic').textContent = activeCategory;
-    $('counter').textContent = '0 / 0';
     $('question').textContent = labels[activeFilter];
     $('answer-wrap').hidden = true;
-    $('show').hidden = true;
     $('ratings').hidden = true;
     return;
   }
 
   $('topic').textContent = card.topic ? `${card.category} · ${card.topic}` : card.category;
-  $('counter').textContent = `${currentIndex + 1} / ${list.length}`;
   $('question').textContent = card.question;
   $('answer').textContent = card.answer;
 
@@ -473,7 +464,6 @@ function render(preferredIndex = null) {
   }
 
   $('answer-wrap').hidden = !revealed;
-  $('show').hidden = revealed;
   $('ratings').hidden = !revealed;
 }
 
@@ -483,17 +473,8 @@ function flip() {
   render();
 }
 
-function step(delta) {
-  const list = getBuckets()[activeFilter];
-  if (list.length <= 1) return;
-  revealed = false;
-  render(currentIndex + delta);
-}
-
 function rate(r) {
   if (!currentId || !revealed) return;
-  const listBefore = getBuckets()[activeFilter];
-  const prevIdx = currentIndex;
   const id = currentId;
 
   state[id] = {
@@ -514,18 +495,8 @@ function rate(r) {
     return;
   }
 
-  if (activeFilter === 'unreviewed') {
-    // Rated card left unreviewed; stay at same index (next unreviewed card)
-    render(Math.min(prevIdx, listAfter.length - 1));
-  } else if (activeFilter === 'due') {
-    // Re-sorted by due time; pick first card that isn't the one just rated if possible
-    const nextIdx = listAfter.findIndex(c => c.id !== id);
-    render(nextIdx !== -1 ? nextIdx : 0);
-  } else {
-    // total or reviewed: advance to next card
-    const nextIdx = listBefore.length > 1 ? (prevIdx + 1) % listAfter.length : 0;
-    render(nextIdx);
-  }
+  randomCard(listAfter, id);
+  render();
 }
 
 // RFC 4180 CSV parser (supports multiline quoted fields and escaped quotes)
@@ -572,7 +543,8 @@ document.querySelectorAll('.tabs button').forEach(btn => {
     currentIndex = 0;
     revealed = false;
     saveUi();
-    render(0);
+    setSidebar(false);
+    render();
   };
 });
 
@@ -583,14 +555,16 @@ document.querySelectorAll('.stat-btn').forEach(btn => {
     currentIndex = 0;
     revealed = false;
     saveUi();
-    render(0);
+    render();
   };
 });
 
-$('show').onclick = flip;
 $('card').onclick = flip;
-$('prev').onclick = () => step(-1);
-$('next').onclick = () => step(1);
+function setSidebar(open) {
+  document.body.classList.toggle('sb-open', open);
+}
+$('menu').onclick = () => setSidebar(!document.body.classList.contains('sb-open'));
+$('scrim').onclick = () => setSidebar(false);
 
 document.querySelectorAll('[data-rate]').forEach(btn => {
   btn.onclick = () => rate(btn.dataset.rate);
@@ -601,12 +575,6 @@ document.addEventListener('keydown', e => {
   if (e.code === 'Space' || e.code === 'Enter') {
     e.preventDefault();
     flip();
-  } else if (e.code === 'ArrowLeft') {
-    e.preventDefault();
-    step(-1);
-  } else if (e.code === 'ArrowRight') {
-    e.preventDefault();
-    step(1);
   } else if (revealed) {
     if (e.key === '1') rate('again');
     else if (e.key === '2') rate('hard');
@@ -637,7 +605,7 @@ async function init() {
       }
     } catch (e) {}
   }
-  render(0);
+  render();
 }
 
 init();
